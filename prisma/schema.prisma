@@ -1,0 +1,297 @@
+// Office Management System — database schema (MySQL)
+// Historical records (usage, stock movements, assignments, bookings) are never deleted.
+// Items, assets and users are archived / deactivated instead (isActive = false).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ─────────────────────────────── Users ───────────────────────────────
+
+enum Role {
+  SUPER_ADMIN
+  EMPLOYEE
+}
+
+model User {
+  id             Int       @id @default(autoincrement())
+  name           String    @db.VarChar(100)
+  email          String    @unique @db.VarChar(191)
+  passwordHash   String    @db.VarChar(255)
+  role           Role      @default(EMPLOYEE)
+  department     String?   @db.VarChar(100)
+  phone          String?   @db.VarChar(20)
+  isActive       Boolean   @default(true)
+  // Incremented on password reset / deactivation to sign the user out everywhere.
+  sessionVersion Int       @default(0)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  inventoryTransactions InventoryTransaction[]
+  assetAssignments      AssetAssignment[]      @relation("AssignedTo")
+  assignmentsMade       AssetAssignment[]      @relation("AssignedBy")
+  assetEvents           AssetEvent[]
+  bookings              BoardroomBooking[]     @relation("Requester")
+  bookingsReviewed      BoardroomBooking[]     @relation("Reviewer")
+  notifications         Notification[]
+  activityLogs          ActivityLog[]
+
+  @@index([role, isActive])
+}
+
+// ─────────────────────────────── Inventory ───────────────────────────────
+
+model InventoryCategory {
+  id          Int             @id @default(autoincrement())
+  name        String          @unique @db.VarChar(100)
+  code        String          @unique @db.VarChar(20)
+  description String?         @db.VarChar(255)
+  sortOrder   Int             @default(0)
+  createdAt   DateTime        @default(now())
+  items       InventoryItem[]
+}
+
+model InventoryItem {
+  id            Int                    @id @default(autoincrement())
+  name          String                 @db.VarChar(150)
+  categoryId    Int
+  description   String?                @db.VarChar(500)
+  unit          String                 @db.VarChar(30)
+  quantity      Decimal                @default(0) @db.Decimal(12, 2)
+  minStockLevel Decimal                @default(0) @db.Decimal(12, 2)
+  location      String?                @db.VarChar(150)
+  isActive      Boolean                @default(true)
+  createdAt     DateTime               @default(now()) // "Date Added"
+  updatedAt     DateTime               @updatedAt
+  category      InventoryCategory      @relation(fields: [categoryId], references: [id])
+  transactions  InventoryTransaction[]
+
+  @@index([categoryId, isActive])
+  @@index([name])
+}
+
+enum InventoryTransactionType {
+  STOCK_IN  // admin adds stock (includes opening stock)
+  STOCK_OUT // admin deducts stock (damaged, expired, correction)
+  USAGE     // employee consumption
+}
+
+model InventoryTransaction {
+  id           Int                      @id @default(autoincrement())
+  itemId       Int
+  userId       Int
+  type         InventoryTransactionType
+  quantity     Decimal                  @db.Decimal(12, 2) // always positive
+  balanceAfter Decimal                  @db.Decimal(12, 2)
+  note         String?                  @db.VarChar(255)
+  createdAt    DateTime                 @default(now())
+  item         InventoryItem            @relation(fields: [itemId], references: [id])
+  user         User                     @relation(fields: [userId], references: [id])
+
+  @@index([itemId, createdAt])
+  @@index([userId, createdAt])
+  @@index([type, createdAt])
+}
+
+// ─────────────────────────────── Assets ───────────────────────────────
+
+enum AssetGroup {
+  GENERAL // Furniture and general assets
+  IT
+}
+
+model AssetCategory {
+  id         Int        @id @default(autoincrement())
+  name       String     @unique @db.VarChar(100)
+  group      AssetGroup
+  // false for fixed furniture & lights: tracked by physical location, never assigned to a person
+  assignable Boolean    @default(true)
+  sortOrder  Int        @default(0)
+  createdAt  DateTime   @default(now())
+  assets     Asset[]
+}
+
+enum AssetCondition {
+  GOOD
+  DAMAGED
+  UNDER_MAINTENANCE
+}
+
+enum AssetStatus {
+  AVAILABLE
+  ASSIGNED
+  UNDER_MAINTENANCE
+  RETIRED
+}
+
+model Asset {
+  id           Int               @id @default(autoincrement())
+  name         String            @db.VarChar(150)
+  categoryId   Int
+  assetTag     String            @unique @db.VarChar(50) // Asset ID / unique identification number
+  brandModel   String?           @db.VarChar(150)
+  serialNumber String?           @db.VarChar(100)
+  purchaseDate DateTime?         @db.Date
+  location     String?           @db.VarChar(150)
+  condition    AssetCondition    @default(GOOD)
+  status       AssetStatus       @default(AVAILABLE)
+  remarks      String?           @db.Text
+  isActive     Boolean           @default(true)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  category     AssetCategory     @relation(fields: [categoryId], references: [id])
+  assignments  AssetAssignment[]
+  events       AssetEvent[]
+
+  @@index([categoryId, isActive])
+  @@index([status, isActive])
+}
+
+model AssetAssignment {
+  id                    Int             @id @default(autoincrement())
+  assetId               Int
+  userId                Int
+  assignedById          Int
+  assignedAt            DateTime        @db.Date
+  expectedReturnDate    DateTime?       @db.Date
+  returnedAt            DateTime?       @db.Date
+  conditionAtAssignment AssetCondition
+  conditionAtReturn     AssetCondition?
+  notes                 String?         @db.VarChar(500)
+  returnNotes           String?         @db.VarChar(500)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  asset                 Asset           @relation(fields: [assetId], references: [id])
+  user                  User            @relation("AssignedTo", fields: [userId], references: [id])
+  assignedBy            User            @relation("AssignedBy", fields: [assignedById], references: [id])
+
+  @@index([assetId, returnedAt])
+  @@index([userId, returnedAt])
+}
+
+enum AssetEventType {
+  CREATED
+  UPDATED
+  ASSIGNED
+  RETURNED
+  CONDITION_CHANGED
+  STATUS_CHANGED
+  ARCHIVED
+  RESTORED
+}
+
+// Full history of every asset, including maintenance (condition / status changes).
+model AssetEvent {
+  id          Int            @id @default(autoincrement())
+  assetId     Int
+  userId      Int
+  type        AssetEventType
+  fromValue   String?        @db.VarChar(50)
+  toValue     String?        @db.VarChar(50)
+  description String         @db.VarChar(500)
+  createdAt   DateTime       @default(now())
+  asset       Asset          @relation(fields: [assetId], references: [id])
+  user        User           @relation(fields: [userId], references: [id])
+
+  @@index([assetId, createdAt])
+  @@index([type, createdAt])
+}
+
+// ─────────────────────────────── Boardroom ───────────────────────────────
+
+model Boardroom {
+  id          Int                @id @default(autoincrement())
+  name        String             @db.VarChar(100)
+  location    String?            @db.VarChar(150)
+  capacity    Int                @default(10)
+  openMinute  Int                @default(540) // 09:00, minutes after midnight
+  closeMinute Int                @default(1140) // 19:00
+  workingDays String             @default("1,2,3,4,5,6") @db.VarChar(20) // 0 = Sunday … 6 = Saturday
+  isActive    Boolean            @default(true) // accepting new requests
+  notice      String?            @db.VarChar(255) // message shown to employees
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  bookings    BoardroomBooking[]
+}
+
+enum BookingType {
+  MEETING
+  BLOCKED // admin blocked the room (maintenance, leadership use, …)
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model BoardroomBooking {
+  id                 Int           @id @default(autoincrement())
+  boardroomId        Int
+  userId             Int
+  type               BookingType   @default(MEETING)
+  title              String        @db.VarChar(150)
+  notes              String?       @db.VarChar(500)
+  attendees          Int           @default(1)
+  date               DateTime      @db.Date
+  startMinute        Int
+  endMinute          Int
+  status             BookingStatus @default(PENDING)
+  rejectionReason    String?       @db.VarChar(255)
+  cancellationReason String?       @db.VarChar(255)
+  reviewedById       Int?
+  reviewedAt         DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  boardroom          Boardroom     @relation(fields: [boardroomId], references: [id])
+  user               User          @relation("Requester", fields: [userId], references: [id])
+  reviewedBy         User?         @relation("Reviewer", fields: [reviewedById], references: [id])
+
+  @@index([boardroomId, date, status])
+  @@index([userId, createdAt])
+  @@index([status, date])
+}
+
+// ─────────────────────────────── Notifications & logs ───────────────────────────────
+
+enum NotificationType {
+  SUCCESS
+  INFO
+  WARNING
+  ERROR
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  type      NotificationType @default(INFO)
+  title     String           @db.VarChar(150)
+  message   String           @db.VarChar(500)
+  link      String?          @db.VarChar(255)
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id])
+
+  @@index([userId, isRead, createdAt])
+}
+
+model ActivityLog {
+  id          Int      @id @default(autoincrement())
+  userId      Int?
+  action      String   @db.VarChar(50)
+  entityType  String   @db.VarChar(50)
+  entityId    Int?
+  description String   @db.VarChar(500)
+  createdAt   DateTime @default(now())
+  user        User?    @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
+}
