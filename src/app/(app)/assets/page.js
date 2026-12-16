@@ -35,15 +35,15 @@ export default async function AssetsPage({ searchParams }) {
     ...(ASSET_STATUSES.includes(status) ? { status } : {}),
     ...(q
       ? {
-          OR: [
-            { name: { contains: q } },
-            { assetTag: { contains: q } },
-            { serialNumber: { contains: q } },
-            { brandModel: { contains: q } },
-            { location: { contains: q } },
-            { assignments: { some: { returnedAt: null, user: { name: { contains: q } } } } },
-          ],
-        }
+        OR: [
+          { name: { contains: q, mode: "insensitive" } },
+          { assetTag: { contains: q, mode: "insensitive" } },
+          { serialNumber: { contains: q, mode: "insensitive" } },
+          { brandModel: { contains: q, mode: "insensitive" } },
+          { location: { contains: q, mode: "insensitive" } },
+          { assignments: { some: { returnedAt: null, user: { name: { contains: q, mode: "insensitive" } } } } },
+        ],
+      }
       : {}),
   };
 

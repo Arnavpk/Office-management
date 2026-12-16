@@ -5,7 +5,13 @@ import "dotenv/config";
 import readline from "node:readline";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
-import { PrismaMariaDb } from "@prisma/adapter-mariadb";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { buildDbConfig } from "../src/lib/db-config.mjs";
+
+function createAdapter() {
+  const { pool, schema } = buildDbConfig();
+  return new PrismaPg(pool, schema ? { schema } : undefined);
+}
 
 function askHidden(question) {
   return new Promise((resolve) => {
@@ -21,7 +27,7 @@ function askHidden(question) {
   });
 }
 
-const prisma = new PrismaClient({ adapter: new PrismaMariaDb(process.env.DATABASE_URL) });
+const prisma = new PrismaClient({ adapter: createAdapter() });
 
 try {
   const admin = await prisma.user.findFirst({ where: { role: "SUPER_ADMIN" }, orderBy: { id: "asc" } });

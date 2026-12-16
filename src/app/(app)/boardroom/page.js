@@ -190,7 +190,7 @@ async function AllBookings({ room, sp, today }) {
     ...(isValidISODate(from) || isValidISODate(to)
       ? { date: { ...(isValidISODate(from) ? { gte: isoToDbDate(from) } : {}), ...(isValidISODate(to) ? { lte: isoToDbDate(to) } : {}) } }
       : {}),
-    ...(q ? { OR: [{ title: { contains: q } }, { user: { name: { contains: q } } }] } : {}),
+    ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { user: { name: { contains: q, mode: "insensitive" } } }] } : {}),
   };
   const [rows, total] = await Promise.all([
     prisma.boardroomBooking.findMany({

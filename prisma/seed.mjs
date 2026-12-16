@@ -2,10 +2,16 @@
 // The Super Admin is created through the secure /setup page, never with a hardcoded password.
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
-import { PrismaMariaDb } from "@prisma/adapter-mariadb";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { buildDbConfig } from "../src/lib/db-config.mjs";
+
+function createAdapter() {
+  const { pool, schema } = buildDbConfig();
+  return new PrismaPg(pool, schema ? { schema } : undefined);
+}
 import { ensureReferenceData } from "../src/lib/seed-data.mjs";
 
-const prisma = new PrismaClient({ adapter: new PrismaMariaDb(process.env.DATABASE_URL) });
+const prisma = new PrismaClient({ adapter: createAdapter() });
 
 try {
   await ensureReferenceData(prisma);

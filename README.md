@@ -2,7 +2,7 @@
 
 A small internal tool for managing **office inventory**, **company assets** and **boardroom bookings** in one place.
 
-- **Stack:** Next.js 16 (App Router, JavaScript) · Tailwind CSS 4 · shadcn/ui · Lucide · Prisma 7 · MySQL 8
+- **Stack:** Next.js 16 (App Router, JavaScript) · Tailwind CSS 4 · shadcn/ui · Lucide · Prisma 7 · PostgreSQL
 - **Roles:** Super Admin (Avinash) and Employee. Every permission is enforced on the server, not just hidden in the UI.
 
 ---
@@ -10,7 +10,7 @@ A small internal tool for managing **office inventory**, **company assets** and 
 ## 1. Requirements
 
 - Node.js **20.19+** (22 LTS recommended)
-- MySQL **8.0+** (MariaDB 10.6+ also works)
+- PostgreSQL **13+** (hosted: AWS RDS, Supabase, Neon, Aiven, DigitalOcean, Azure …)
 
 ## 2. Setup
 
@@ -18,29 +18,27 @@ A small internal tool for managing **office inventory**, **company assets** and 
 # 1. Install
 npm install
 
-# 2. Create a database and user (MySQL shell)
-#    CREATE DATABASE office_management CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-#    CREATE USER 'oms_user'@'localhost' IDENTIFIED BY 'a-strong-password';
-#    GRANT ALL ON office_management.* TO 'oms_user'@'localhost';
-
-# 3. Configure environment
+# 2. Configure environment
 cp .env.example .env
-#    Fill in DATABASE_URL, SESSION_SECRET and SETUP_TOKEN.
-#    Generate secrets with:
+#    DATABASE_URL = postgresql://USERNAME:PASSWORD@ENDPOINT:5432/DATABASE?sslmode=require
+#    (URL-encode special characters in the password: @ → %40, # → %23, / → %2F, : → %3A)
+#    Generate SESSION_SECRET and SETUP_TOKEN with:
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 
+# 3. Check the connection (prints the exact reason if it fails)
+npm run db:check
+
 # 4. Create the tables and seed categories + the boardroom
-npx prisma migrate dev --name init     # development
-# or, on a server:  npx prisma migrate deploy  (after committing the generated migration)
+npx prisma migrate dev --name init     # creates prisma/migrations — commit it
+# production / CI:  npx prisma migrate deploy
+# no shadow-database rights? use:  npx prisma db push
 npm run db:seed
 
 # 5. Run
 npm run dev            # http://localhost:3000
-# production:
-npm run build && npm start
 ```
 
-> `migrate dev` needs permission to create a temporary "shadow" database. If your MySQL user can't do that, use `npx prisma db push` instead.
+**Connection poolers (Supabase pooler, Neon pooled endpoint, PgBouncer):** use the pooled URL as `DATABASE_URL` for the app and set `DIRECT_URL` to the direct (non-pooled) URL — migrations use `DIRECT_URL`.
 
 ## 3. First-time setup (Super Admin)
 
@@ -83,7 +81,7 @@ There is no hardcoded password. The setup page only works while no Super Admin e
 **Boardroom**
 - Employees can only request free slots within opening hours, on working days, in the future, up to 90 days ahead, and within room capacity.
 - Several pending requests may compete for the same time. When one is approved, the overlapping ones are rejected automatically and the employees are notified.
-- Approvals, blocks and reschedules lock the boardroom row and run at READ COMMITTED, so two admins approving overlapping requests at the same instant can never both succeed.
+- Approvals, blocks and reschedules lock the boardroom row (`SELECT … FOR UPDATE`) and run at READ COMMITTED, so two admins approving overlapping requests at the same instant can never both succeed.
 - Only the admin can cancel or change approved bookings. Employees can withdraw their own *pending* requests.
 
 ## 6. Security
@@ -120,14 +118,30 @@ src/
     common/ layout/ inventory/ assets/ boardroom/ employees/ settings/
 ```
 
-## 8. Configuration
+## 8. Deploying to Vercel
+
+1. The database must be reachable from the internet. If your provider has an IP allow-list, allow `0.0.0.0/0` (Vercel's IPs change) — rely on a strong password + TLS — or use Vercel Static IPs on paid plans.
+2. In Vercel → Project → Settings → Environment Variables set `DATABASE_URL` (with `?sslmode=require`), `SESSION_SECRET`, `SETUP_TOKEN`, `NEXT_PUBLIC_APP_TIMEZONE`, and `DIRECT_URL` if you use a pooler. Redeploy after changing variables.
+3. Test the exact production URL from your machine first:
+   ```bash
+   DATABASE_URL="postgresql://user:pass@endpoint:5432/db?sslmode=require" npm run db:check
+   ```
+4. Create tables on the production DB from your machine: `npx prisma migrate deploy` (or `npx prisma db push`), then `npm run db:seed`.
+5. Set the Vercel function region close to the database (Project → Settings → Functions).
+
+## 9. Configuration
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | MySQL connection. For MySQL 8 keep `?allowPublicKeyRetrieval=true` (or connect over TLS) |
+| `DATABASE_URL` | PostgreSQL connection string (`?sslmode=require` for hosted databases; `?schema=name` for a non-public schema) |
+| `DIRECT_URL` | Optional direct (non-pooled) URL used by Prisma migrations |
 | `SESSION_SECRET` | ≥ 32 random characters, used to sign sessions |
 | `SETUP_TOKEN` | One-time token for `/setup` (≥ 12 characters) |
 | `NEXT_PUBLIC_APP_TIMEZONE` | Office time zone for slots and dates (default `Asia/Kolkata`) |
 | `INSECURE_COOKIES` | `true` only for plain-HTTP deployments |
+| `DB_SSL` | Force TLS on (`true`) or off (`false`); by default TLS is on for any non-local host |
+| `DB_SSL_CA` | Optional CA certificate (PEM text) for providers that use their own CA |
+| `DB_SSL_REJECT_UNAUTHORIZED` | `true` to verify the server certificate (use with `DB_SSL_CA` or `sslmode=verify-full`) |
+| `DB_POOL_LIMIT` | Connections per server instance (default 5; keep small on Vercel) |
 
 Boardroom name, capacity, opening hours, working days and an "accepting requests" switch are set in the app under **Boardroom → Availability**.

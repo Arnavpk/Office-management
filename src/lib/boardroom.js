@@ -9,8 +9,8 @@ export const MAX_DAYS_AHEAD = 90;
 /**
  * Transaction options for anything that checks-then-writes bookings.
  * READ COMMITTED + taking the boardroom lock as the FIRST statement guarantees every
- * read after the lock sees the latest committed bookings (MySQL's default REPEATABLE READ
- * would otherwise keep a stale snapshot taken before the lock was granted).
+ * read after the lock sees the latest committed bookings (a REPEATABLE READ snapshot
+ * taken before the lock was granted would be stale).
  */
 export const BOOKING_TX = { isolationLevel: "ReadCommitted", timeout: 15000, maxWait: 10000 };
 
@@ -82,7 +82,7 @@ export async function findApprovedOverlap(db, { boardroomId, date, startTime, en
  * Must be the first statement of the transaction.
  */
 export async function lockBoardroom(tx, boardroomId) {
-  await tx.$queryRaw`SELECT id FROM Boardroom WHERE id = ${boardroomId} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM "Boardroom" WHERE id = ${boardroomId} FOR UPDATE`;
 }
 
 /** Day view data for the booking page: every slot between opening and closing with its state. */

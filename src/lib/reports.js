@@ -33,7 +33,7 @@ async function usageGrouped({ from, to, q, categoryId }, by) {
     type: "USAGE",
     ...(instantRange(from, to) ? { createdAt: instantRange(from, to) } : {}),
     ...categoryWhere(categoryId),
-    ...(q ? { OR: [{ user: { name: { contains: q } } }, { item: { name: { contains: q } } }] } : {}),
+    ...(q ? { OR: [{ user: { name: { contains: q, mode: "insensitive" } } }, { item: { name: { contains: q, mode: "insensitive" } } }] } : {}),
   };
   const groups = await prisma.inventoryTransaction.groupBy({
     by,
@@ -83,7 +83,7 @@ export const REPORTS = {
           type: "USAGE",
           ...(instantRange(from, to) ? { createdAt: instantRange(from, to) } : {}),
           ...categoryWhere(categoryId),
-          ...(q ? { OR: [{ user: { name: { contains: q } } }, { item: { name: { contains: q } } }] } : {}),
+          ...(q ? { OR: [{ user: { name: { contains: q, mode: "insensitive" } } }, { item: { name: { contains: q, mode: "insensitive" } } }] } : {}),
         },
         include: { user: { select: { name: true } }, item: { include: { category: true } } },
         orderBy: { createdAt: "desc" },
@@ -175,7 +175,7 @@ export const REPORTS = {
     ],
     async fetch({ q, categoryId }) {
       const items = await prisma.inventoryItem.findMany({
-        where: { isActive: true, ...(categoryId ? { categoryId } : {}), ...(q ? { name: { contains: q } } : {}) },
+        where: { isActive: true, ...(categoryId ? { categoryId } : {}), ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) },
         include: { category: true },
         orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }],
       });
@@ -202,7 +202,7 @@ export const REPORTS = {
           ...(TRANSACTION_TYPE_LABEL[txnType] ? { type: txnType } : {}),
           ...(instantRange(from, to) ? { createdAt: instantRange(from, to) } : {}),
           ...categoryWhere(categoryId),
-          ...(q ? { OR: [{ user: { name: { contains: q } } }, { item: { name: { contains: q } } }] } : {}),
+          ...(q ? { OR: [{ user: { name: { contains: q, mode: "insensitive" } } }, { item: { name: { contains: q, mode: "insensitive" } } }] } : {}),
         },
         include: { user: { select: { name: true } }, item: true },
         orderBy: { createdAt: "desc" },
@@ -263,10 +263,10 @@ export const REPORTS = {
       const rows = await prisma.assetAssignment.findMany({
         where: {
           ...(dateRange(from, to) ? { assignedAt: dateRange(from, to) } : {}),
-          ...(q ? { OR: [{ user: { name: { contains: q } } }, { asset: { name: { contains: q } } }, { asset: { assetTag: { contains: q } } }] } : {}),
+          ...(q ? { OR: [{ user: { name: { contains: q, mode: "insensitive" } } }, { asset: { name: { contains: q, mode: "insensitive" } } }, { asset: { assetTag: { contains: q, mode: "insensitive" } } }] } : {}),
         },
         include: { asset: { include: { category: true } }, user: { select: { name: true } } },
-        orderBy: [{ returnedAt: "asc" }, { assignedAt: "desc" }],
+        orderBy: [{ returnedAt: { sort: "asc", nulls: "first" } }, { assignedAt: "desc" }],
         take: limit,
       });
       return rows.map((r) => {
@@ -304,7 +304,7 @@ export const REPORTS = {
         where: {
           type: { in: ["CONDITION_CHANGED", "STATUS_CHANGED"] },
           ...(instantRange(from, to) ? { createdAt: instantRange(from, to) } : {}),
-          ...(q ? { OR: [{ asset: { name: { contains: q } } }, { asset: { assetTag: { contains: q } } }] } : {}),
+          ...(q ? { OR: [{ asset: { name: { contains: q, mode: "insensitive" } } }, { asset: { assetTag: { contains: q, mode: "insensitive" } } }] } : {}),
         },
         include: { asset: true, user: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
@@ -340,7 +340,7 @@ export const REPORTS = {
       const rows = await prisma.boardroomBooking.findMany({
         where: {
           ...(dateRange(from, to) ? { date: dateRange(from, to) } : {}),
-          ...(q ? { OR: [{ title: { contains: q } }, { user: { name: { contains: q } } }] } : {}),
+          ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { user: { name: { contains: q, mode: "insensitive" } } }] } : {}),
         },
         include: { user: { select: { name: true } }, reviewedBy: { select: { name: true } } },
         orderBy: [{ date: "desc" }, { startMinute: "desc" }],
@@ -374,7 +374,7 @@ export const REPORTS = {
       const rows = await prisma.activityLog.findMany({
         where: {
           ...(instantRange(from, to) ? { createdAt: instantRange(from, to) } : {}),
-          ...(q ? { OR: [{ description: { contains: q } }, { user: { name: { contains: q } } }, { action: { contains: q } }] } : {}),
+          ...(q ? { OR: [{ description: { contains: q, mode: "insensitive" } }, { user: { name: { contains: q, mode: "insensitive" } } }, { action: { contains: q, mode: "insensitive" } }] } : {}),
         },
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: "desc" },

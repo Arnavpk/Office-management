@@ -23,7 +23,7 @@ export const metadata = { title: "Inventory" };
 
 function searchWhere(q) {
   if (!q) return {};
-  return { OR: [{ name: { contains: q } }, { description: { contains: q } }, { location: { contains: q } }] };
+  return { OR: [{ name: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }, { location: { contains: q, mode: "insensitive" } }] };
 }
 
 export default async function InventoryPage({ searchParams }) {

@@ -1,4 +1,4 @@
-// Office Management System — database schema (MySQL)
+// Office Management System — database schema (PostgreSQL)
 // Historical records (usage, stock movements, assignments, bookings) are never deleted.
 // Items, assets and users are archived / deactivated instead (isActive = false).
 
@@ -7,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
 }
 
 // ─────────────────────────────── Users ───────────────────────────────

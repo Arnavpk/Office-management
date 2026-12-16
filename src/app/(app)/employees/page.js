@@ -24,7 +24,7 @@ export default async function EmployeesPage({ searchParams }) {
   const where = {
     role: "EMPLOYEE",
     isActive: tab === "active",
-    ...(q ? { OR: [{ name: { contains: q } }, { email: { contains: q } }, { department: { contains: q } }] } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }, { department: { contains: q, mode: "insensitive" } }] } : {}),
   };
   const [employees, activeCount, inactiveCount] = await Promise.all([
     prisma.user.findMany({
